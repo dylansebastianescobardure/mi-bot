@@ -1,24 +1,16 @@
 import os
-from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
-from groq import Groq
+from flask import Flask, send_from_directory
 
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-GROQ_KEY = os.environ.get("GROQ_API_KEY")
-client = Groq(api_key=GROQ_KEY)
+app = Flask(__name__, static_folder='frontend')
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hola! Soy tu bot.")
+@app.route('/')
+def home():
+    return send_from_directory('frontend', 'index.html')
 
-async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    resp = client.chat.completions.create(model="llama-3.1-8b-instant", messages=[{"role":"user","content": update.message.text}])
-    await update.message.reply_text(resp.choices[0].message.content)
+@app.route('/<path:path>')
+def static_files(path):
+    return send_from_directory('frontend', path)
 
-def main():
-    app = Application.builder().token(TELEGRAM_TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
-    app.run_polling()
-
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host='0.0.0.0', port=port)
