@@ -1,63 +1,86 @@
-import os
-import threading
+import os, threading
 from flask import Flask, send_from_directory
 import telebot
 from groq import Groq
+from supabase import create_client
 
-# --- 1. LLAVES DESDE RENDER ---
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-GROQ_KEY = os.environ.get("GROQ_API_KEY") or os.environ.get("GROQ_KEY")
+GROQ_KEY = os.environ.get("GROQ_API_KEY")
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
 
 bot = telebot.TeleBot(TELEGRAM_TOKEN)
 groq_client = Groq(api_key=GROQ_KEY)
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# --- 2. WEB PARA QUE RENDER NO SE DUERMA ---
 app = Flask(__name__, static_folder='frontend')
-
 @app.route('/')
 def home():
     return send_from_directory('frontend', 'index.html')
 
-@app.route('/<path:path>')
-def static_files(path):
-    return send_from_directory('frontend', path)
+# NO HAY LIMITE - CUALQUIER CODIGO QUE VENGA DE SUPABASE FUNCIONA
+clientes = {}
 
-# --- 3. CEREBRO VENDEDOR PARAGUAYO ---
-SYSTEM_PROMPT = """Sos Vendedor IA Paraguay, un vendedor paraguayo, amable, rapido, con guaraní mezclado. Vendés con tecnicas de cierre, respondés corto, con emojis, y siempre intentás cerrar la venta. Si preguntan precio, das confianza y pedís su zona para delivery."""
+def get_empresa(codigo):
+    # Busca en Supabase, si existe, funciona. No importa si son 1 o 10000
+    res = supabase.table("empresas").select("*").eq("id", codigo).execute()
+    if res.data:
+        return res.data[0]
+    return None
 
-def preguntar_groq(mensaje_user):
-    try:
-        completion = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": mensaje_user}
-            ],
-            temperature=0.7,
-            max_tokens=300
-        )
-        return completion.choices[0].message.content
-    except Exception as e:
-        print(f"Error Groq: {e}")
-        return "¡Hola! Soy tu Vendedor IA 🇵🇾 ¿Qué producto buscás? Te ayudo al toque."
+def preguntar_groq(empresa, mensaje):
+    prompt = f"""
+    Sos vendedor de {empresa['nombre']}.
+    Tu personalidad: {empresa['prompt']}
+    Tus productos y precios: {empresa['productos']}
+    Hablas como paraguayo, corto, 2-3 lineas, queres cerrar la venta.
+    Si quiere comprar, pedile nombre y zona.
+    Tu WhatsApp para cerrar: {empresa['whatsapp']}
+    """
+    comp = groq_client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": mensaje}
+        ],
+        temperature=0.7, max_tokens=300
+    )
+    return comp.choices[0].message.content
 
 @bot.message_handler(commands=['start'])
 def start(m):
-    bot.reply_to(m, "¡Hola! 👋 Soy tu Vendedor IA Paraguay 🇵🇾\n\n¿Que andas buscando hoy? Te consigo el mejor precio al instante.")
+    partes = m.text.split()
+    # Si viene sin codigo, es tu bot general
+    if len(partes) == 1:
+        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\nPara atenderte como tu empresa, usá tu link especial.\nEj: t.me/TuBot?start=tu_empresa")
+        return
+    
+    codigo = partes[1].strip().lower()
+    empresa = get_empresa(codigo)
+    
+    if empresa:
+        clientes[m.chat.id] = empresa
+        bot.reply_to(m, f"¡Hola! 👋 Soy el vendedor de {empresa['nombre']} 🇵🇾\n\n¿Que buscás hoy? Te atiendo al instante.")
+    else:
+        bot.reply_to(m, f"No encontré la empresa '{codigo}'. Verificá tu link.")
 
 @bot.message_handler(func=lambda m: True)
 def responder(m):
-    print(f"Mensaje de {m.from_user.first_name}: {m.text}")
-    respuesta = preguntar_groq(m.text)
-    bot.reply_to(m, respuesta)
+    empresa = clientes.get(m.chat.id)
+    if not empresa:
+        bot.reply_to(m, "Tocá el link de tu empresa para que te atienda bien.")
+        return
+    try:
+        respuesta = preguntar_groq(empresa, m.text)
+        bot.reply_to(m, respuesta)
+    except Exception as e:
+        print(e)
+        bot.reply_to(m, "Decime que buscás y te consigo ahora mismo.")
 
 def run_bot():
-    print("BOT INICIADO - Escuchando Telegram...")
-    bot.infinity_polling(none_stop=True)
+    print("BOT MAESTRO INFINITO INICIADO - SIN LIMITE")
+    bot.infinity_polling()
 
 if __name__ == '__main__':
-    # Bot en un hilo para que no bloquee la web
-    t = threading.Thread(target=run_bot)
-    t.start()
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host='0.0.0.0', port=port)
+    threading.Thread(target=run_bot).start()
+    app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 10000)))
