@@ -1,104 +1,89 @@
-import os, threading
-from flask import Flask, send_from_directory
+import os
+import json
+import logging
 import telebot
-from groq import Groq
+from telebot import types
 
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
-GROQ_KEY = os.environ.get("GROQ_API_KEY")
+logging.basicConfig(level=logging.INFO)
 
-bot = telebot.TeleBot(TELEGRAM_TOKEN)
-groq_client = Groq(api_key=GROQ_KEY)
+FRONTEND_URL = "https://vendedor-ia.onrender.com"
+TOKEN = os.environ.get("TELEGRAM_TOKEN")
+ADMIN_ID = 8351842555
+bot = telebot.TeleBot(TOKEN)
 
-app = Flask(__name__, static_folder='frontend')
-@app.route('/')
-def home():
-    return send_from_directory('frontend', 'index.html')
+tenants = {}
+TENANTS_FILE = "tenants.json"
 
-# =====================================================
-# ACA ESTA TU NEGOCIO AAA - INFINITO
-# Para agregar empresa nueva, solo copia una linea
-# No hay limite de 80, es SIN FIN
-# =====================================================
+def load_tenants():
+    global tenants
+    try:
+        with open(TENANTS_FILE, "r", encoding="utf-8") as f:
+            tenants = json.load(f)
+    except:
+        tenants = {}
 
-EMPRESAS = {
-    # Codigo : Datos
-    "pizza_ita": {
-        "nombre": "Pizzeria Don Mario",
-        "prompt": "Sos vendedor paraguayo de pizzas, buena onda, hablas con 'amigo, de una'.",
-        "productos": "Pizza grande 45mil, Promo 2x90mil, Delivery 30min",
-        "whatsapp": "0981123456"
-    },
-    "cellshop": {
-        "nombre": "CellShop San Lorenzo",
-        "prompt": "Sos vendedor experto en iPhones, serio, cerras rapido, hablas de cuotas.",
-        "productos": "iPhone 15 7.200.000, iPhone 14 5.500.000, 12 cuotas",
-        "whatsapp": "0992123456"
-    },
-    # PARA AGREGAR INFINITO, SOLO COPIA ESTO:
-    # "inmobiliaria": {
-    #     "nombre": "Inmobiliaria Asuncion",
-    #     "prompt": "Sos vendedor de casas...",
-    #     "productos": "Casa 350 millones...",
-    #     "whatsapp": "0981..."
-    # },
-    # "clinica": { ... },
-    # "autos": { ... },
-    # INFINITO, LO QUE QUIERAS
-}
+def save_tenants():
+    with open(TENANTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(tenants, f, ensure_ascii=False, indent=2)
 
-clientes = {}
+def get_tenant(chat_id):
+    return tenants.get(str(chat_id), {"name": "Demo", "mode": "demo"})
 
-def preguntar_groq(empresa, mensaje):
-    prompt = f"""
-    Sos vendedor de {empresa['nombre']}.
-    Tu personalidad: {empresa['prompt']}
-    Tus productos: {empresa['productos']}
-    Hablas corto, 2-3 lineas, como WhatsApp paraguayo.
-    Si quiere comprar, pedile nombre y zona y pasale este WhatsApp: {empresa['whatsapp']}
-    """
-    comp = groq_client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
-        messages=[
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": mensaje}
-        ],
-        temperature=0.7, max_tokens=300
-    )
-    return comp.choices[0].message.content
+load_tenants()
 
 @bot.message_handler(commands=['start'])
 def start(m):
-    partes = m.text.split()
-    if len(partes) == 1:
-        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\nUsá el link de tu empresa para atenderte.")
-        return
-    
-    codigo = partes[1].strip().lower()
-    empresa = EMPRESAS.get(codigo)
-    
-    if empresa:
-        clientes[m.chat.id] = empresa
-        bot.reply_to(m, f"¡Hola! 👋 Soy el vendedor de {empresa['nombre']} 🇵🇾\n\n¿Que buscás hoy? Te atiendo al instante, sin esperar.")
-    else:
-        bot.reply_to(m, "No encontré esa empresa. Verificá el link.")
+    bot.reply_to(m,
+    "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\n"
+    "Bot Multi-Tenant para empresas AAA. Atiendo, vendo y agendo 24/7 en Telegram y WhatsApp.\n\n"
+    "Un solo bot para todas tus sucursales, sin mezclar clientes. 100% separado y privado.\n\n"
+    "🇵🇾 PARAGUAY - PRECIOS AAA\n"
+    "🟢 PRIMEROS 3 MESES:\n"
+    "Instalacion: 1.000.000 Gs.\n"
+    "Mensual: 500.000 Gs.\n\n"
+    "🔵 DESPUES DE 3 MESES:\n"
+    "Instalacion: 3.000.000 Gs.\n"
+    "Mensual: 5.000.000 Gs.\n\n"
+    "🌎 EXTRANJERO - PRECIOS AAA\n"
+    "🟢 PRIMEROS 3 MESES:\n"
+    "Instalacion: $397 USD (2.500.000 Gs.)\n"
+    "Mensual: $1.190 USD (7.500.000 Gs.)\n\n"
+    "🔵 DESPUES DE 3 MESES:\n"
+    "Instalacion: $794 USD (5.000.000 Gs.)\n"
+    "Mensual: $2.380 USD (15.000.000 Gs.)\n\n"
+    "Proba gratis: /start demo\n"
+    "Escribi QUIERO y te agendo tu demo gratis.")
+
+@bot.message_handler(commands=['start_demo', 'demo'])
+def start_demo(m):
+    chat_id = str(m.chat.id)
+    tenants[chat_id] = {"name": "Demo", "mode": "demo"}
+    save_tenants()
+    markup = types.InlineKeyboardMarkup(row_width=1)
+    markup.add(
+        types.InlineKeyboardButton("🏢 Soy Empresa", callback_data="soy_empresa"),
+        types.InlineKeyboardButton("🛍️ Soy Cliente", callback_data="soy_cliente"),
+        types.InlineKeyboardButton("🌐 Abrir Panel", url=FRONTEND_URL)
+    )
+    bot.reply_to(m, "Modo Demo activado ✅\n¿Sos empresa o cliente?", reply_markup=markup)
+
+@bot.callback_query_handler(func=lambda call: True)
+def callbacks(call):
+    if call.data == "soy_empresa":
+        bot.answer_callback_query(call.id, "Modo Empresa activado")
+        bot.send_message(call.message.chat.id, "Perfecto. Decime el nombre de tu empresa y qué vendés.")
+    elif call.data == "soy_cliente":
+        bot.answer_callback_query(call.id, "Modo Cliente activado")
+        bot.send_message(call.message.chat.id, "Hola! ¿Qué querés comprar hoy?")
 
 @bot.message_handler(func=lambda m: True)
-def responder(m):
-    empresa = clientes.get(m.chat.id)
-    if not empresa:
-        bot.reply_to(m, "Tocá el link de tu empresa para atenderte bien.")
+def handle_all(m):
+    t = get_tenant(m.chat.id)
+    if m.text and m.text.lower() == "quiero":
+        bot.reply_to(m, "¡Genial! Ya te agendo tu demo gratis. Decime el nombre de tu empresa y tu WhatsApp y te escribo.")
         return
-    try:
-        respuesta = preguntar_groq(empresa, m.text)
-        bot.reply_to(m, respuesta)
-    except Exception as e:
-        print(e)
-        bot.reply_to(m, "Decime que buscás y te consigo al instante.")
+    bot.reply_to(m, f"Soy el bot de {t.get('name','Demo')}. Te atiendo 24/7. Escribi /start para ver precios o /start demo para probar.")
 
-def run_bot():
-    print("BOT AAA INFINITO INICIADO - SIN SUPABASE")
-    bot.infinity_polling()
-
-if __name__ == '__main__':
-    threading.Thread(target=run_bot).start()
-    app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 10000)))
+if __name__ == "__main__":
+    print("BOT ACTIVO - Vendedor IA Paraguay")
+    bot.polling(none_stop=True)
