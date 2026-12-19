@@ -46,7 +46,7 @@ REGLAS:
 def responder(m):
     try:
         respuesta = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="llama-3.1-8b-instant",
             messages=[
                 {"role": "system", "content": PROMPT},
                 {"role": "user", "content": m.text}
