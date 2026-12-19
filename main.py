@@ -1,34 +1,24 @@
 import os
+from flask import Flask
+import threading
+app = Flask(__name__)
+@app.route('/')
+def home():
+    return "Bot Activo - Vendedor IA"
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
+threading.Thread(target=run_web, daemon=True).start()
+
 import json
 import logging
 import requests
 import telebot
-from telebot import types
 
 logging.basicConfig(level=logging.INFO)
-
-FRONTEND_URL = "https://vendedor-ia.onrender.com"
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
-ADMIN_ID = 8351842555
 bot = telebot.TeleBot(TOKEN)
-
-tenants = {}
-TENANTS_FILE = "tenants.json"
-
-def load_tenants():
-    global tenants
-    try:
-        with open(TENANTS_FILE, "r", encoding="utf-8") as f:
-            tenants = json.load(f)
-    except:
-        tenants = {}
-
-def save_tenants():
-    with open(TENANTS_FILE, "w", encoding="utf-8") as f:
-        json.dump(tenants, f, ensure_ascii=False, indent=2)
-
-load_tenants()
 
 def preguntar_ia(texto_usuario):
     if not GROQ_KEY:
@@ -40,7 +30,7 @@ def preguntar_ia(texto_usuario):
             json={
                 "model": "llama-3.3-70b-versatile",
                 "messages": [
-                    {"role": "system", "content": "Sos Vendedor IA Paraguay. Sos un vendedor amable, corto y claro, hablas español de Paraguay. Vendes un bot que atiende y vende 24/7 en Telegram y WhatsApp para empresas. Precios Paraguay primeros 3 meses: Instalación 1.000.000 Gs, Mensual 500.000 Gs. Después: Instalación 3.000.000 Gs, Mensual 5.000.000 Gs. Extranjero primeros 3 meses: Instalación $397 USD, Mensual $1.190 USD. Después: $794 USD y $2.380 USD. Si el cliente quiere comprar, decile que escriba QUIERO para agendar demo gratis. Respondé siempre como vendedor, nunca digas que sos IA de Meta. Respuestas cortas, máximo 4 líneas, con emojis."},
+                    {"role": "system", "content": "Sos Vendedor IA, un vendedor global, amable, corto y claro, hablas español neutro. Vendes un bot que atiende y vende 24/7 en Telegram y WhatsApp para empresas de cualquier país. Precios lanzamiento primeros 3 meses: Instalación $397 USD, Mensual $1.190 USD. Después: Instalación $794 USD, Mensual $2.380 USD. También aceptas Guaraníes si el cliente es de Paraguay. Si el cliente quiere comprar, decile que escriba QUIERO para agendar demo gratis. Respondé siempre como vendedor, nunca digas que sos IA de Meta. Respuestas cortas, máximo 4 líneas, con emojis. Nunca digas que solo sos de un país."},
                     {"role": "user", "content": texto_usuario}
                 ],
                 "temperature": 0.7,
@@ -57,13 +47,15 @@ def preguntar_ia(texto_usuario):
 @bot.message_handler(commands=['start'])
 def start(m):
     bot.reply_to(m,
-        "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\n"
-        "Bot para empresas. Atiendo, vendo y agendo 24/7 en Telegram y WhatsApp.\n\n"
-        "🇵🇾 PARAGUAY - PRIMEROS 3 MESES:\n"
-        "Instalación: 1.000.000 Gs.\n"
-        "Mensual: 500.000 Gs.\n\n"
-        "🔵 DESPUÉS: Instalación 3.000.000 Gs. Mensual 5.000.000 Gs.\n\n"
-        "Escribí QUIERO para tu demo gratis. O preguntame lo que quieras, te respondo como persona.")
+        "¡Hola! 👋 Soy Vendedor IA 🤖\n\n"
+        "Bot para empresas de TODO el mundo. Atiendo, vendo y agendo 24/7 en Telegram y WhatsApp.\n\n"
+        "🚀 PRECIOS LANZAMIENTO - PRIMEROS 3 MESES:\n"
+        "Instalación: $397 USD\n"
+        "Mensual: $1.190 USD\n\n"
+        "🔵 DESPUÉS:\n"
+        "Instalación: $794 USD\n"
+        "Mensual: $2.380 USD\n\n"
+        "Escribí QUIERO para tu demo gratis. O preguntame lo que quieras.")
 
 @bot.message_handler(commands=['demo'])
 def demo(m):
@@ -77,16 +69,14 @@ def handle_all(m):
     if texto.startswith("/"):
         return
     if "quiero" in texto.lower():
-        bot.reply_to(m, "¡Genial! Ya te agendo tu demo gratis. Decime el nombre de tu empresa y tu WhatsApp y te escribo.")
+        bot.reply_to(m, "¡Genial! Ya te agendo tu demo gratis. Decime el nombre de tu empresa, tu país y tu WhatsApp y te escribo.")
         return
-
-    # Primero intenta con IA como vos
     respuesta = preguntar_ia(texto)
     if respuesta:
         bot.reply_to(m, respuesta)
     else:
-        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA Paraguay. Atiendo 24/7. Escribí /start para ver precios o escribí QUIERO para tu demo gratis.")
+        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA. Atiendo 24/7 para todo el mundo. Escribí /start para ver precios o escribí QUIERO para tu demo gratis.")
 
 if __name__ == "__main__":
-    print("BOT ACTIVO - Vendedor IA Paraguay con IA")
+    print("BOT ACTIVO - Vendedor IA con IA")
     bot.polling(non_stop=True)
