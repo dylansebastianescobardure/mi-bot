@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import requests
 import telebot
 from telebot import types
 
@@ -8,6 +9,7 @@ logging.basicConfig(level=logging.INFO)
 
 FRONTEND_URL = "https://vendedor-ia.onrender.com"
 TOKEN = os.environ.get("TELEGRAM_TOKEN")
+GROQ_KEY = os.environ.get("GROQ_API_KEY")
 ADMIN_ID = 8351842555
 bot = telebot.TeleBot(TOKEN)
 
@@ -26,64 +28,65 @@ def save_tenants():
     with open(TENANTS_FILE, "w", encoding="utf-8") as f:
         json.dump(tenants, f, ensure_ascii=False, indent=2)
 
-def get_tenant(chat_id):
-    return tenants.get(str(chat_id), {"name": "Demo", "mode": "demo"})
-
 load_tenants()
+
+def preguntar_ia(texto_usuario):
+    if not GROQ_KEY:
+        return None
+    try:
+        r = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {GROQ_KEY}", "Content-Type": "application/json"},
+            json={
+                "model": "llama-3.3-70b-versatile",
+                "messages": [
+                    {"role": "system", "content": "Sos Vendedor IA Paraguay. Sos un vendedor amable, corto y claro, hablas español de Paraguay. Vendes un bot que atiende y vende 24/7 en Telegram y WhatsApp para empresas. Precios Paraguay primeros 3 meses: Instalación 1.000.000 Gs, Mensual 500.000 Gs. Después: Instalación 3.000.000 Gs, Mensual 5.000.000 Gs. Extranjero primeros 3 meses: Instalación $397 USD, Mensual $1.190 USD. Después: $794 USD y $2.380 USD. Si el cliente quiere comprar, decile que escriba QUIERO para agendar demo gratis. Respondé siempre como vendedor, nunca digas que sos IA de Meta. Respuestas cortas, máximo 4 líneas, con emojis."},
+                    {"role": "user", "content": texto_usuario}
+                ],
+                "temperature": 0.7,
+                "max_tokens": 250
+            },
+            timeout=20
+        )
+        data = r.json()
+        return data["choices"][0]["message"]["content"]
+    except Exception as e:
+        print("Error Groq:", e)
+        return None
 
 @bot.message_handler(commands=['start'])
 def start(m):
     bot.reply_to(m,
-    "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\n"
-    "Bot Multi-Tenant para empresas AAA. Atiendo, vendo y agendo 24/7 en Telegram y WhatsApp.\n\n"
-    "Un solo bot para todas tus sucursales, sin mezclar clientes. 100% separado y privado.\n\n"
-    "🇵🇾 PARAGUAY - PRECIOS AAA\n"
-    "🟢 PRIMEROS 3 MESES:\n"
-    "Instalacion: 1.000.000 Gs.\n"
-    "Mensual: 500.000 Gs.\n\n"
-    "🔵 DESPUES DE 3 MESES:\n"
-    "Instalacion: 3.000.000 Gs.\n"
-    "Mensual: 5.000.000 Gs.\n\n"
-    "🌎 EXTRANJERO - PRECIOS AAA\n"
-    "🟢 PRIMEROS 3 MESES:\n"
-    "Instalacion: $397 USD (2.500.000 Gs.)\n"
-    "Mensual: $1.190 USD (7.500.000 Gs.)\n\n"
-    "🔵 DESPUES DE 3 MESES:\n"
-    "Instalacion: $794 USD (5.000.000 Gs.)\n"
-    "Mensual: $2.380 USD (15.000.000 Gs.)\n\n"
-    "Proba gratis: /start demo\n"
-    "Escribi QUIERO y te agendo tu demo gratis.")
+        "¡Hola! 👋 Soy Vendedor IA Paraguay 🇵🇾\n\n"
+        "Bot para empresas. Atiendo, vendo y agendo 24/7 en Telegram y WhatsApp.\n\n"
+        "🇵🇾 PARAGUAY - PRIMEROS 3 MESES:\n"
+        "Instalación: 1.000.000 Gs.\n"
+        "Mensual: 500.000 Gs.\n\n"
+        "🔵 DESPUÉS: Instalación 3.000.000 Gs. Mensual 5.000.000 Gs.\n\n"
+        "Escribí QUIERO para tu demo gratis. O preguntame lo que quieras, te respondo como persona.")
 
-@bot.message_handler(commands=['start_demo', 'demo'])
-def start_demo(m):
-    chat_id = str(m.chat.id)
-    tenants[chat_id] = {"name": "Demo", "mode": "demo"}
-    save_tenants()
-    markup = types.InlineKeyboardMarkup(row_width=1)
-    markup.add(
-        types.InlineKeyboardButton("🏢 Soy Empresa", callback_data="soy_empresa"),
-        types.InlineKeyboardButton("🛍️ Soy Cliente", callback_data="soy_cliente"),
-        types.InlineKeyboardButton("🌐 Abrir Panel", url=FRONTEND_URL)
-    )
-    bot.reply_to(m, "Modo Demo activado ✅\n¿Sos empresa o cliente?", reply_markup=markup)
-
-@bot.callback_query_handler(func=lambda call: True)
-def callbacks(call):
-    if call.data == "soy_empresa":
-        bot.answer_callback_query(call.id, "Modo Empresa activado")
-        bot.send_message(call.message.chat.id, "Perfecto. Decime el nombre de tu empresa y qué vendés.")
-    elif call.data == "soy_cliente":
-        bot.answer_callback_query(call.id, "Modo Cliente activado")
-        bot.send_message(call.message.chat.id, "Hola! ¿Qué querés comprar hoy?")
+@bot.message_handler(commands=['demo'])
+def demo(m):
+    bot.reply_to(m, "Modo Demo ✅ ¿Sos empresa o cliente? Decime qué vendés y te armo tu bot.")
 
 @bot.message_handler(func=lambda m: True)
 def handle_all(m):
-    t = get_tenant(m.chat.id)
-    if m.text and m.text.lower() == "quiero":
+    if not m.text:
+        return
+    texto = m.text.strip()
+    if texto.startswith("/"):
+        return
+    if "quiero" in texto.lower():
         bot.reply_to(m, "¡Genial! Ya te agendo tu demo gratis. Decime el nombre de tu empresa y tu WhatsApp y te escribo.")
         return
-    bot.reply_to(m, f"Soy el bot de {t.get('name','Demo')}. Te atiendo 24/7. Escribi /start para ver precios o /start demo para probar.")
+
+    # Primero intenta con IA como vos
+    respuesta = preguntar_ia(texto)
+    if respuesta:
+        bot.reply_to(m, respuesta)
+    else:
+        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA Paraguay. Atiendo 24/7. Escribí /start para ver precios o escribí QUIERO para tu demo gratis.")
 
 if __name__ == "__main__":
-    print("BOT ACTIVO - Vendedor IA Paraguay")
-    bot.polling(none_stop=True)
+    print("BOT ACTIVO - Vendedor IA Paraguay con IA")
+    bot.polling(non_stop=True)
