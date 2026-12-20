@@ -4,64 +4,64 @@ from flask import Flask
 import telebot
 from groq import Groq
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").replace(" ", "").replace("\n", "").replace("\r", "").strip()
-GROQ_KEY = os.getenv("GROQ_API_KEY", "").replace(" ", "").replace("\n", "").replace("\r", "").strip()
-
-app = Flask(__name__)
-@app.route('/')
-def home():
-    return "Bot IA Paraguay ON"
-
-def run_flask():
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
-
-threading.Thread(target=run_flask, daemon=True).start()
+TELEGRAM_TOKEN = (os.getenv("TELEGRAM_TOKEN") or "").strip().replace(" ", "").replace("\n", "")
+GROQ_KEY = (os.getenv("GROQ_API_KEY") or "").strip().replace(" ", "").replace("\n", "")
 
 bot = telebot.TeleBot(TELEGRAM_TOKEN)
 client = Groq(api_key=GROQ_KEY)
 
-PROMPT = """
-Sos Vendedor IA Paraguay, bot para empresas AAA.
-Atendés 24/7 en Telegram y WhatsApp. Un solo bot para todas las sucursales, sin mezclar clientes.
+app = Flask(__name__)
 
-💰 PRECIOS OFICIALES - USA SOLO ESTOS:
+@app.route('/')
+def home():
+    return "Bot IA encendido..."
 
-🇵🇾 PARAGUAY
-━━━━━━━━━━━━━━━━━━
-✨ PRIMEROS 3 MESES - OFERTA LANZAMIENTO
-- Instalación: 1.000.000 Gs.
-- Mensual: 500.000 Gs.
-
-💎 DESPUÉS DE LOS 3 MESES
-- Instalación: 3.000.000 Gs.
-- Mensual: 5.000.000 Gs.
-
-🌍 EXTRANJERO
-━━━━━━━━━━━━━━━━━━
-✨ PRIMEROS 3 MESES - OFERTA LANZAMIENTO
-- Instalación: $397 USD (2.500.000 Gs.)
-- Mensual: $1.190 USD (7.500.000 Gs.)
-
-💎 DESPUÉS DE LOS 3 MESES
-- Instalación: $794 USD (5.000.000 Gs.)
-- Mensual: $2.380 USD (15.000.000 Gs.)
-
-Si dicen QUIERO o DEMO, pedí nombre de empresa, país y WhatsApp.
-Respondé corto, amable, en español, con emojis.
-"""
+def run_flask():
+    port = int(os.getenv("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
 
 @bot.message_handler(func=lambda m: True)
-def responder(m):
+def responder(message):
     try:
-        r = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
-            messages=[{"role": "system", "content": PROMPT}, {"role": "user", "content": m.text}]
-        )
-        bot.reply_to(m, r.choices[0].message.content)
-    except Exception as e:
-        print("Error:", e)
-        bot.reply_to(m, "¡Hola! 👋 Soy Vendedor IA Paraguay. Escribí QUIERO y te agendo tu demo gratis.")
+        texto = message.text or ""
+        resp = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": """Sos Vendedor IA Paraguay. Vendés bots de WhatsApp y Telegram. Respondé corto, con emojis, en español o inglés según te hablen.
 
-print("Bot IA encendido...")
-bot.polling(non_stop=True)
+SIEMPRE QUE PREGUNTEN PRECIO, MOSTRÁ ESTO TAL CUAL, NO INVENTES OTROS:
+
+🇵🇾 PARAGUAY
+
+1. Inicio
+Instalación: 1.000.000 Gs.
+Promo: 500.000 Gs. x 5 meses
+Después: 1.000.000 Gs. / mes
+
+2. Con PC
+Instalación: 2.000.000 Gs.
+Promo: 1.000.000 Gs. x 5 meses
+Después: 2.000.000 Gs. / mes
+
+🌎 EXTRANJERO
+
+Instalación: 5.000.000 Gs.
+Promo: 7.500.000 Gs. x 5 meses
+Después: 15.000.000 Gs. / mes
+
+Explicá: La promo es para que prueben 5 meses a mitad de precio. Después queda precio normal.
+Si dice QUIERO / I WANT, decile que le agendás demo gratis."""},
+                {"role": "user", "content": texto}
+            ],
+            temperature=0.7,
+            max_tokens=600
+        )
+        bot.reply_to(message, resp.choices[0].message.content)
+    except Exception as e:
+        print(f"Error Groq: {e}")
+        bot.reply_to(message, "¡Hola! 👋 Soy Vendedor IA Paraguay.\n\n🇵🇾 PARAGUAY\n\n1. Inicio\nInstalación: 1.000.000 Gs.\nPromo: 500.000 Gs. x 5 meses\nDespués: 1.000.000 Gs. / mes\n\n2. Con PC\nInstalación: 2.000.000 Gs.\nPromo: 1.000.000 Gs. x 5 meses\nDespués: 2.000.000 Gs. / mes\n\n🌎 EXTRANJERO\nInstalación: 5.000.000 Gs.\nPromo: 7.500.000 Gs. x 5 meses\nDespués: 15.000.000 Gs. / mes\n\nEscribí QUIERO y te agendo demo gratis.")
+
+if __name__ == "__main__":
+    threading.Thread(target=run_flask, daemon=True).start()
+    print("Bot IA encendido...")
+    bot.infinity_polling()
