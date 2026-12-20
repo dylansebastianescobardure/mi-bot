@@ -4,8 +4,8 @@ from flask import Flask
 import telebot
 from groq import Groq
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
-GROQ_KEY = os.getenv("GROQ_API_KEY", "").strip()
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").replace(" ", "").replace("\n", "").replace("\r", "").strip()
+GROQ_KEY = os.getenv("GROQ_API_KEY", "").replace(" ", "").replace("\n", "").replace("\r", "").strip()
 
 app = Flask(__name__)
 @app.route('/')
